@@ -883,19 +883,40 @@ def main() -> None:
     if network_error:
         st.warning(f"道路ネットワーク解析でエラーが発生しました: {network_error}")
 
-    # --- メインタブ切り替え ---
-    tab1, tab2, tab3 = st.tabs(
-        [
-            "1. 個別迂回シミュレーション",
-            "2. 修繕予算最適化",
-            "3. 将来人口・集約仕分け",
-        ]
+    # --- メインタブ切り替え（非表示タブの地図が0x0で初期化され世界地図化するのを防ぐため選択タブのみ描画） ---
+    tab_options = [
+        "1. 個別迂回シミュレーション",
+        "2. 修繕予算最適化",
+        "3. 将来人口・集約仕分け",
+    ]
+    if (
+        "active_main_tab" not in st.session_state
+        or st.session_state["active_main_tab"] not in tab_options
+    ):
+        st.session_state["active_main_tab"] = tab_options[0]
+
+    tab_cols = st.columns([1.25, 1.0, 1.15, 1.6])
+    for col, tab_name in zip(tab_cols[:3], tab_options):
+        is_active = st.session_state["active_main_tab"] == tab_name
+        if col.button(
+            tab_name,
+            key=f"nav_btn_{tab_name}",
+            type="primary" if is_active else "secondary",
+            use_container_width=True,
+        ):
+            st.session_state["active_main_tab"] = tab_name
+            st.rerun()
+
+    st.markdown(
+        "<hr style='margin: 6px 0 16px 0; border: none; border-top: 2px solid #e2e8f0;'>",
+        unsafe_allow_html=True,
     )
+    active_tab = st.session_state["active_main_tab"]
 
     # ==========================================================
     # タブ1: 個別施設シミュレーション
     # ==========================================================
-    with tab1:
+    if active_tab == "1. 個別迂回シミュレーション":
         detour_result: DetourResult | None = None
         hospital_delay: HospitalDelayResult | None = None
         if G is not None:
@@ -947,12 +968,21 @@ def main() -> None:
             ),
             delta_arrow="off",
         )
+        score_int = int(float(selected_row["combined_score"]))
         kpi4.metric(
-            label="総合優先度ランク（防災込み）",
-            value=f"ランク {selected_row['combined_rank']} ({selected_row['combined_score']:.1f}点)",
+            label="修繕優先度（防災込み）",
+            value=f"ランク {selected_row['combined_rank']} ({score_int}点)",
             delta=f"{selected_row['rank_order']}位/{total_count}（緊急輸送: {selected_row['emergency_route_display']}）",
             delta_color="off",
             delta_arrow="off",
+            help=(
+                "老朽度・迂回/孤立影響・緊急輸送道路・病院搬送遅延から算出する"
+                "「修繕を急ぐべき優先度」です（点数が高いほど緊急性・リスクが高い状態）。\n\n"
+                "S（80点以上）: 最優先で修繕が必要  \n"
+                "A（65〜79点）: 高リスク（早期修繕推奨）  \n"
+                "B（50〜64点）: 中リスク（計画的対応）  \n"
+                "C（50点未満）: 低リスク（経過観察）"
+            ),
         )
 
         # 選択中施設の詳細パネル（緊急輸送道路 & 病院搬送遅延インパクト）
@@ -1116,7 +1146,8 @@ def main() -> None:
     # ==========================================================
     # タブ2: 予算配分・修繕プラン最適化
     # ==========================================================
-    with tab2:
+    elif active_tab == "2. 修繕予算最適化":
+        loading_placeholder.empty()
         st.subheader(f"{selected_muni} 年間修繕予算シミュレーション")
         budget_man_yen = st.slider(
             "年間修繕予算（万円）",
@@ -1276,7 +1307,8 @@ def main() -> None:
     # ==========================================================
     # タブ3: 将来人口×インフラ維持・集約仕分け
     # ==========================================================
-    with tab3:
+    else:
+        loading_placeholder.empty()
         st.subheader(f"{selected_muni} 2040年将来人口 × インフラ維持・集約仕分け")
         if mesh_gdf is None or mesh_gdf.empty:
             st.warning(
@@ -1308,17 +1340,41 @@ def main() -> None:
         )
 
         # 4分類ごとのKPIカード
+        quad_meta = {
+            "最優先で維持・修繕": (
+                "🔴 最優先で維持・修繕（右上）",
+                "重要度高 × 人口多",
+                "総合スコアが閾値以上（または孤立・第1〜2次緊急輸送道路）で、かつ2040年も人口が維持される地域の施設です。",
+            ),
+            "防災・ネットワーク維持": (
+                "🟠 防災・ネットワーク維持（左上）",
+                "重要度高 × 人口少",
+                "周辺人口は減少しますが、通行止め時の孤立リスクや第1〜2次緊急輸送道路上の重要施設として維持が不可欠な施設です。",
+            ),
+            "長寿命化・経過観察": (
+                "🔵 長寿命化・経過観察（右下）",
+                "重要度低 × 人口多",
+                "2040年も人口が維持される地域にあり、現時点の重要度・迂回リスクが比較的低い（代替路がある）施設です。",
+            ),
+            "将来的な集約・縮退検討候補": (
+                "⚫ 集約・縮退検討候補（左下）",
+                "重要度低 × 人口少",
+                "2040年の周辺人口が減少し、かつ重要度・迂回リスクも比較的低い（代替路がある）ため、将来的な集約・再編の検討余地が大きい施設です。",
+            ),
+        }
         q_cols = st.columns(4)
         for idx, q_label in enumerate(QUADRANT_LABELS):
             sub_q = df_quad[df_quad["maintenance_category"] == q_label]
             q_cnt = len(sub_q)
             q_cost = float(sub_q["estimated_cost_man_yen"].sum()) if not sub_q.empty else 0.0
+            card_title, card_cond, card_help = quad_meta[q_label]
             q_cols[idx].metric(
-                label=f"【{q_label}】",
+                label=card_title,
                 value=f"{q_cnt:,} 施設",
-                delta=f"概算維持費 {q_cost / 10000:.2f} 億円",
+                delta=f"{card_cond}｜{q_cost / 10000:.2f}億円",
                 delta_color="off",
                 delta_arrow="off",
+                help=card_help,
             )
 
         # 4象限散布図（Plotly） & 4分類色分け地図
@@ -1386,17 +1442,17 @@ def main() -> None:
             fig.add_hline(y=score_thresh, line_dash="dash", line_color="#64748b", line_width=1.5)
             fig.add_vline(x=pop_thresh, line_dash="dash", line_color="#64748b", line_width=1.5)
 
-            # 4象限エリアラベル（各領域の中央付近に注記表示）
-            x_left_center = 10 ** (math.log10(max(2.0, pop_thresh)) / 2)
-            x_right_center = 10 ** ((math.log10(pop_thresh) + math.log10(x_max)) / 2)
+            # 4象限エリアラベル（Plotlyの対数軸上でのadd_annotationはlog10座標を指定する必要がある）
+            x_left_center_log = math.log10(max(2.0, pop_thresh)) / 2.0
+            x_right_center_log = (math.log10(pop_thresh) + math.log10(x_max)) / 2.0
             y_top_center = min(94.0, score_thresh + (100.0 - score_thresh) * 0.70)
             y_bottom_center = max(8.0, score_thresh * 0.25)
 
             annotations_info = [
-                (x_right_center, y_top_center, "最優先で維持・修繕", "利用者多・高リスク", "#dc2626"),
-                (x_left_center, y_top_center, "防災・ネットワーク維持", "過疎地だが迂回不能・緊急輸送路", "#ea580c"),
-                (x_right_center, y_bottom_center, "長寿命化・経過観察", "利用者多・代替路あり", "#2563eb"),
-                (x_left_center, y_bottom_center, "集約・縮退検討候補", "利用者減・代替路あり", "#475569"),
+                (x_right_center_log, y_top_center, "最優先で維持・修繕", "重要度高 × 人口多", "#dc2626"),
+                (x_left_center_log, y_top_center, "防災・ネットワーク維持", "重要度高 × 人口少", "#ea580c"),
+                (x_right_center_log, y_bottom_center, "長寿命化・経過観察", "重要度低 × 人口多", "#2563eb"),
+                (x_left_center_log, y_bottom_center, "集約・縮退検討候補", "重要度低 × 人口少", "#475569"),
             ]
             for ax, ay, main_text, sub_text, text_color in annotations_info:
                 fig.add_annotation(

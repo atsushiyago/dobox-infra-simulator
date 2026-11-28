@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
+import unicodedata
 
 import numpy as np
 import pandas as pd
@@ -66,7 +67,13 @@ def _load_single_csv(
             "id": raw_df[id_col].fillna("").astype(str).str.strip(),
             "name": raw_df["施設名"].fillna("名称不明").astype(str).str.strip(),
             "category": category_label,
-            "route_name": raw_df["路線名"].fillna("不明").astype(str).str.strip(),
+            "route_name": (
+                raw_df["路線名"]
+                .fillna("不明")
+                .astype(str)
+                .str.strip()
+                .apply(lambda s: unicodedata.normalize("NFKC", s) or "不明")
+            ),
             "road_type": raw_df["道路種別"].fillna("不明").astype(str).str.strip(),
             "built_year_raw": raw_df[year_col],
             "length": pd.to_numeric(raw_df["延長(m)"], errors="coerce").fillna(0.0),
