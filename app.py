@@ -868,6 +868,24 @@ def main() -> None:
             on_change=_on_sidebar_facility_change,
             format_func=lambda fid: id_to_label.get(fid, fid),
         )
+        st.divider()
+        st.caption("お問い合わせ・利用上の注意")
+        st.link_button(
+            "お問い合わせ（GitHub Issues）",
+            "https://github.com/atsushiyago/dobox-infra-simulator/issues",
+            use_container_width=True,
+        )
+        with st.popover("免責事項・データについて", use_container_width=True):
+            st.markdown(
+                """
+**免責事項・ご利用上の注意**
+
+1. 本アプリで表示される情報・算出結果（修繕優先度スコア、迂回距離、病院搬送遅延、概算修繕費、2040年将来人口に基づく4象限仕分け等）は、公開オープンデータおよび独自の仮定・計算モデルに基づく参考試算値です。
+2. 実際の定期点検結果（健全度）や修繕計画・通行規制情報・行政判断を代替するものではなく、データ提供元（広島県 DoboX、国土交通省、OpenStreetMap 等）やコンテスト主催者の公式見解を示すものではありません。
+3. 本アプリの内容（表示される情報を含む）や操作に関するお問い合わせは、主催者や関係自治体へ直接行わず、上記の **GitHub Issues** よりご連絡ください。
+4. 本アプリの利用により生じたいかなる損害についても、制作者は一切の責任を負いかねます。
+                """.strip()
+            )
 
     selected_id = st.session_state["selected_facility_id"]
     selected_row = df_ranked[df_ranked["id"] == selected_id].iloc[0]
