@@ -869,7 +869,6 @@ def main() -> None:
             format_func=lambda fid: id_to_label.get(fid, fid),
         )
         st.divider()
-        st.caption("お問い合わせ・利用上の注意")
         st.link_button(
             "お問い合わせ（GitHub Issues）",
             "https://github.com/atsushiyago/dobox-infra-simulator/issues",
