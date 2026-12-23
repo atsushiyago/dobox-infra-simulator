@@ -1006,7 +1006,7 @@ def main() -> None:
         st.subheader(f"{selected_muni} インフラ総合優先度・通行止め迂回シミュレーション")
         with st.container(border=True):
             st.markdown(
-                f"**選択施設:** `{selected_row['name']}`（{selected_row['category']}）｜ "
+                f"**選択施設:** **{selected_row['name']}**（{selected_row['category']}）｜ "
                 f"路線: **{selected_row['route_name']}**（{selected_row['road_type']}）｜ "
                 f"緊急輸送道路: **{selected_row['emergency_route_display']}** ｜ "
                 f"築年数: **{selected_row['age']}年** ｜ "
